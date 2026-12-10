@@ -9,6 +9,10 @@ export const AuditActions = {
   TOKEN_REFRESHED: 'auth.token_refreshed',
   REFRESH_TOKEN_REUSE_DETECTED: 'auth.refresh_token_reuse_detected',
   LOGOUT: 'auth.logout',
+  MEMBER_CREATED: 'member.created',
+  MEMBER_UPDATED: 'member.updated',
+  MEMBER_DEACTIVATED: 'member.deactivated',
+  MEMBER_REACTIVATED: 'member.reactivated',
 } as const;
 
 export interface AuditEntry {

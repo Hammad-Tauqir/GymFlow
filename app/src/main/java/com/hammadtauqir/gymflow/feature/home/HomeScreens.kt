@@ -46,6 +46,9 @@ import com.hammadtauqir.gymflow.core.network.UserDto
 import com.hammadtauqir.gymflow.data.auth.SessionState
 import com.hammadtauqir.gymflow.ui.designsystem.ConfirmDialog
 import com.hammadtauqir.gymflow.ui.designsystem.EmptyState
+import com.hammadtauqir.gymflow.feature.members.MemberPermissions
+import com.hammadtauqir.gymflow.feature.members.can
+import com.hammadtauqir.gymflow.ui.designsystem.GymFlowPrimaryButton
 import com.hammadtauqir.gymflow.ui.designsystem.GymFlowSecondaryButton
 import com.hammadtauqir.gymflow.ui.designsystem.InlineBanner
 import com.hammadtauqir.gymflow.ui.designsystem.LoadingState
@@ -55,7 +58,7 @@ import com.hammadtauqir.gymflow.ui.theme.GymFlowTheme
 // ---------------------------------------------------------------- Dashboard
 
 @Composable
-fun DashboardRoute(onOpenProfile: () -> Unit, viewModel: DashboardViewModel = hiltViewModel()) {
+fun DashboardRoute(onOpenMembers: () -> Unit, onOpenProfile: () -> Unit, viewModel: DashboardViewModel = hiltViewModel()) {
     val session by viewModel.session.collectAsStateWithLifecycle()
     val unsynced by viewModel.unsyncedCount.collectAsStateWithLifecycle()
     val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
@@ -67,6 +70,7 @@ fun DashboardRoute(onOpenProfile: () -> Unit, viewModel: DashboardViewModel = hi
         refreshing = refreshing,
         onRefresh = viewModel::refresh,
         onOpenProfile = onOpenProfile,
+        onOpenMembers = onOpenMembers,
     )
 }
 
@@ -79,6 +83,7 @@ fun DashboardScreen(
     refreshing: Boolean,
     onRefresh: () -> Unit,
     onOpenProfile: () -> Unit,
+    onOpenMembers: () -> Unit = {},
 ) {
     Scaffold(
         topBar = {
@@ -116,6 +121,13 @@ fun DashboardScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        if (profile.can(MemberPermissions.VIEW)) {
+                            GymFlowPrimaryButton(
+                                text = stringResource(R.string.dashboard_members),
+                                onClick = onOpenMembers,
+                                modifier = Modifier.padding(top = Spacing.sm),
+                            )
+                        }
                     }
                 }
                 item {

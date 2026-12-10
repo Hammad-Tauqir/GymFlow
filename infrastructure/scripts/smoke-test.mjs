@@ -51,6 +51,38 @@ check('GET /auth/me -> 200', me.status === 200, me.json?.gym?.slug);
 const branches = await call('GET', '/api/v1/branches', { token: login.json?.accessToken });
 check('GET /branches -> 200', branches.status === 200, `count=${branches.json?.length}`);
 
+// Members (Stage 2). A fixed Idempotency-Key means re-running the smoke test replays the first
+// registration instead of creating another member.
+const token = login.json?.accessToken;
+const stats = await call('GET', '/api/v1/members/stats', { token });
+check('GET /members/stats -> 200', stats.status === 200, JSON.stringify(stats.json));
+const firstBranch = branches.json?.[0]?.id;
+const memberRes = await fetch(`${base}/api/v1/members`, {
+  method: 'POST',
+  headers: {
+    'content-type': 'application/json',
+    authorization: `Bearer ${token}`,
+    'idempotency-key': 'smoke-test-member-registration-0001',
+  },
+  body: JSON.stringify({
+    firstName: 'Smoke',
+    lastName: 'Test',
+    phone: '03000000001',
+    branchId: firstBranch,
+    confirmDuplicate: true,
+  }),
+});
+const member = await memberRes.json();
+check(
+  'POST /members (idempotent) -> 201',
+  memberRes.status === 201 && /^M\d{5,}$/.test(member?.memberCode ?? ''),
+  `${member?.memberCode} replayed=${memberRes.headers.get('idempotent-replayed') ?? 'false'}`,
+);
+const found = await call('GET', `/api/v1/members?q=${encodeURIComponent(member?.memberCode ?? '')}`, { token });
+check('GET /members?q=<code> finds it', found.status === 200 && found.json?.items?.some((m) => m.id === member?.id));
+const tenantSpoof = await call('GET', `/api/v1/members?gymId=${member?.id}`, { token });
+check('client-supplied gymId -> 400', tenantSpoof.status === 400, tenantSpoof.json?.code);
+
 const refreshed = await call('POST', '/api/v1/auth/refresh', { body: { refreshToken: login.json?.refreshToken } });
 check('refresh -> 200 with new token', refreshed.status === 200 && refreshed.json?.refreshToken !== login.json?.refreshToken);
 const reused = await call('POST', '/api/v1/auth/refresh', { body: { refreshToken: login.json?.refreshToken } });

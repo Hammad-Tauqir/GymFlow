@@ -34,4 +34,20 @@ export class ApiError extends HttpException {
   ): ApiError {
     return new ApiError(HttpStatus.NOT_FOUND, code, message);
   }
+
+  static badRequest(
+    code: string,
+    message: string,
+    details?: unknown,
+  ): ApiError {
+    return new ApiError(HttpStatus.BAD_REQUEST, code, message, details);
+  }
+
+  static conflict(code: string, message: string, details?: unknown): ApiError {
+    return new ApiError(HttpStatus.CONFLICT, code, message, details);
+  }
+
+  static unprocessable(code: string, message: string): ApiError {
+    return new ApiError(HttpStatus.UNPROCESSABLE_ENTITY, code, message);
+  }
 }

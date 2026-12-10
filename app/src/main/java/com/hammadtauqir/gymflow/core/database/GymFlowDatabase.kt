@@ -1,5 +1,6 @@
 package com.hammadtauqir.gymflow.core.database
 
+import androidx.room.AutoMigration
 import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
@@ -15,16 +16,19 @@ import kotlinx.coroutines.flow.Flow
 
 /**
  * Room is a local cache + outbox only. PostgreSQL is the source of truth.
- * Stage 1 provides the sync plumbing; Stage 5 adds attendance events on top of it.
+ * Stage 1 provides the sync plumbing; Stage 2 adds the read-only member cache (v2);
+ * Stage 5 adds attendance events on top of it.
  */
 @Database(
-    entities = [PendingEventEntity::class, SyncStateEntity::class],
-    version = 1,
+    entities = [PendingEventEntity::class, SyncStateEntity::class, MemberEntity::class],
+    version = 2,
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
     exportSchema = true,
 )
 abstract class GymFlowDatabase : RoomDatabase() {
     abstract fun pendingEventDao(): PendingEventDao
     abstract fun syncStateDao(): SyncStateDao
+    abstract fun memberDao(): MemberDao
 
     companion object {
         const val NAME = "gymflow.db"

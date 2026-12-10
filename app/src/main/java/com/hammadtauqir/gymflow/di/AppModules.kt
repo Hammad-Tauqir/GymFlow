@@ -8,6 +8,7 @@ import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.room.Room
 import com.hammadtauqir.gymflow.BuildConfig
 import com.hammadtauqir.gymflow.core.database.GymFlowDatabase
+import com.hammadtauqir.gymflow.core.database.MemberDao
 import com.hammadtauqir.gymflow.core.database.PendingEventDao
 import com.hammadtauqir.gymflow.core.database.SyncStateDao
 import com.hammadtauqir.gymflow.core.device.DeviceIdentity
@@ -25,6 +26,9 @@ import com.hammadtauqir.gymflow.core.sync.EventUploader
 import com.hammadtauqir.gymflow.core.sync.NoOpEventUploader
 import com.hammadtauqir.gymflow.data.auth.AuthRepository
 import com.hammadtauqir.gymflow.data.auth.DefaultAuthRepository
+import com.hammadtauqir.gymflow.data.members.DefaultMemberRepository
+import com.hammadtauqir.gymflow.data.members.MemberRepository
+import com.hammadtauqir.gymflow.data.members.MembersApi
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -64,6 +68,7 @@ object CoreModule {
     fun database(@ApplicationContext context: Context): GymFlowDatabase =
         Room.databaseBuilder(context, GymFlowDatabase::class.java, GymFlowDatabase.NAME).build()
 
+    @Provides fun memberDao(db: GymFlowDatabase): MemberDao = db.memberDao()
     @Provides fun pendingEventDao(db: GymFlowDatabase): PendingEventDao = db.pendingEventDao()
     @Provides fun syncStateDao(db: GymFlowDatabase): SyncStateDao = db.syncStateDao()
 }
@@ -108,6 +113,10 @@ object NetworkModule {
     fun gymFlowApi(@Named("authed") client: OkHttpClient, json: Json, @Named("baseUrl") baseUrl: String): GymFlowApi =
         retrofit(client, json, baseUrl).create(GymFlowApi::class.java)
 
+    @Provides @Singleton
+    fun membersApi(@Named("authed") client: OkHttpClient, json: Json, @Named("baseUrl") baseUrl: String): MembersApi =
+        retrofit(client, json, baseUrl).create(MembersApi::class.java)
+
     private fun retrofit(client: OkHttpClient, json: Json, baseUrl: String): Retrofit = Retrofit.Builder()
         .baseUrl(baseUrl)
         .client(client)
@@ -122,5 +131,6 @@ abstract class BindingsModule {
     @Binds abstract fun tokenStore(impl: EncryptedTokenStore): TokenStore
     @Binds abstract fun eventUploader(impl: NoOpEventUploader): EventUploader
     @Binds abstract fun authRepository(impl: DefaultAuthRepository): AuthRepository
+    @Binds abstract fun memberRepository(impl: DefaultMemberRepository): MemberRepository
     @Binds abstract fun sessionExpiryListener(impl: SessionSignals): SessionExpiryListener
 }

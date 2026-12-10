@@ -24,6 +24,12 @@ node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
 ```
 `.env` is git-ignored. Never commit real secrets.
 
+Database accounts (Stage 2):
+- `MIGRATION_DATABASE_URL`: the owner account. Used only for migrations, `db:app-role` and the seed.
+- `DATABASE_URL`: the restricted `gymflow_app` role the API runs as (no superuser, no BYPASSRLS), so
+  PostgreSQL row-level security is enforced. Its password is `APP_DB_PASSWORD` (URL-safe, 16+ chars).
+  The API refuses to start in production if it connects as a role that bypasses RLS.
+
 Default host ports (all bound to 127.0.0.1, changeable in `.env`):
 
 | Service | Host port |
@@ -44,7 +50,8 @@ The init script also creates the `gymflow_test` database used by e2e tests.
 cd backend/gymflow-api
 npm ci
 npm run db:generate     # generate Prisma client (src/generated, git-ignored)
-npm run db:deploy       # apply migrations (use db:migrate when authoring new ones)
+npm run db:deploy       # apply migrations as the owner (use db:migrate when authoring new ones)
+npm run db:app-role     # give the gymflow_app role LOGIN + APP_DB_PASSWORD (idempotent)
 npm run db:seed         # dev gym + branch + owner from SEED_* vars (idempotent, refuses in production)
 npm run start:dev
 ```
@@ -52,7 +59,22 @@ npm run start:dev
 - Health: http://localhost:3000/health/live, http://localhost:3000/health/ready
 - API prefix: `/api/v1`
 
-Full stack in Docker (runs migrations in a one-off `migrate` container first):
+Member endpoints (Stage 2), all scoped to the caller's gym and accessible branches:
+
+| Method & path | Permission | Notes |
+|---|---|---|
+| `POST /members` | `members.create` | Server generates `memberCode` (M00001...). Optional `Idempotency-Key` header. 409 `POSSIBLE_DUPLICATE` unless `confirmDuplicate: true`. |
+| `GET /members` | `members.view` | `q` (name/code/phone/email), `status`, `branchId`, `joinedFrom`/`joinedTo`, `page`, `pageSize` (max 100), `sortBy`, `sortOrder` |
+| `GET /members/stats` | `members.view` | total / active / inactive / suspended / newThisMonth (gym timezone) |
+| `GET /members/:id` | `members.view` | 404 for other gyms and inaccessible branches |
+| `PATCH /members/:id` | `members.update` | Partial update; `null` clears an optional field; status cannot be changed here |
+| `PATCH /members/:id/deactivate` | `members.deactivate` | `{status?: INACTIVE\|SUSPENDED, reason?}` |
+| `PATCH /members/:id/reactivate` | `members.reactivate` | `{reason?}` |
+
+Every member write also records an audit log row and a transactional outbox event
+(`member.created/updated/deactivated/reactivated`, ids only). The outbox relay arrives in a later stage.
+
+Full stack in Docker (a one-off `migrate` container applies migrations and sets the app role password first):
 ```powershell
 docker compose -f infrastructure/docker-compose.yml --env-file .env up -d --build
 ```
@@ -77,6 +99,10 @@ Open the repository root in Android Studio and run the `app` configuration.
   `app/src/debug/res/xml/network_security_config.xml` updated, or use `adb reverse tcp:3000 tcp:3000`
   with `http://127.0.0.1:3000/`).
 - Release URL: `gymflow.apiBaseUrl.release` (HTTPS only).
+- Members (Stage 2): Dashboard -> Members. Search, status filters, paging, pull-to-refresh, register,
+  details, edit, deactivate/suspend/reactivate (buttons follow the user's permissions). Members the
+  server returned are cached in Room for offline lookup; registering and editing need a connection.
+  The cache is cleared on sign-out.
 
 Terminal build and tests:
 ```powershell

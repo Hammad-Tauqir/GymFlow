@@ -1,5 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { PrismaPg } from '@prisma/adapter-pg';
 import type { Redis } from 'ioredis';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
@@ -7,6 +8,7 @@ import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/app.setup.js';
 import { PasswordService } from '../src/auth/password.service.js';
 import { PrismaService } from '../src/database/prisma.service.js';
+import { PrismaClient } from '../src/generated/prisma/client.js';
 import {
   bootstrapGym,
   grantGymAccess,
@@ -19,8 +21,18 @@ export const PASSWORD = 'Test-Password-123!';
 export interface TestContext {
   app: INestApplication<App>;
   http: () => ReturnType<typeof request>;
+  /** The API's own client: restricted gymflow_app role, subject to row-level security. */
   prisma: PrismaService;
+  /** Owner connection for truncation and fixtures that must bypass RLS. Tests only. */
+  admin: PrismaClient;
   redis: Redis;
+  close: () => Promise<void>;
+}
+
+export function createAdminClient(): PrismaClient {
+  const url = process.env.MIGRATION_DATABASE_URL;
+  if (!url) throw new Error('MIGRATION_DATABASE_URL is not set by test-env');
+  return new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) });
 }
 
 export async function createTestApp(): Promise<TestContext> {
@@ -32,17 +44,24 @@ export async function createTestApp(): Promise<TestContext> {
   });
   configureApp(app);
   await app.init();
+  const admin = createAdminClient();
   return {
     app,
     http: () => request(app.getHttpServer()),
     prisma: app.get(PrismaService),
+    admin,
     redis: app.get<Redis>(REDIS),
+    close: async () => {
+      await admin.$disconnect();
+      await app.close();
+    },
   };
 }
 
 export async function resetState(ctx: TestContext): Promise<void> {
-  await ctx.prisma.$executeRawUnsafe(`
-    TRUNCATE "AuditLog", "RefreshToken", "UserSession", "GymUserBranch", "GymUser",
+  await ctx.admin.$executeRawUnsafe(`
+    TRUNCATE "IdempotencyRecord", "OutboxEvent", "GymCounter", "Member",
+             "AuditLog", "RefreshToken", "UserSession", "GymUserBranch", "GymUser",
              "RolePermission", "Role", "Permission", "Branch", "User", "Gym" CASCADE`);
   await ctx.redis.flushdb();
 }
@@ -53,7 +72,7 @@ export async function resetState(ctx: TestContext): Promise<void> {
  *  - Gym B: branch B1. ownerB.
  *  - multi: manager in A and trainer in B (must choose a gym at login).
  */
-export async function seedTwoTenants(prisma: PrismaService) {
+export async function seedTwoTenants(prisma: PrismaClient) {
   const hash = await new PasswordService().hash(PASSWORD);
   const a = await bootstrapGym(prisma, {
     name: 'Alpha Gym',

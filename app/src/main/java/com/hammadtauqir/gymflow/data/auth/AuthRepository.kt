@@ -4,6 +4,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.hammadtauqir.gymflow.core.database.LocalCacheCleaner
 import com.hammadtauqir.gymflow.core.device.DeviceIdentity
 import com.hammadtauqir.gymflow.core.network.AppError
 import com.hammadtauqir.gymflow.core.network.AuthApi
@@ -53,6 +54,7 @@ class DefaultAuthRepository @Inject constructor(
     private val deviceIdentity: DeviceIdentity,
     private val json: Json,
     @Named(DeviceIdentity.APP_PREFS) private val prefs: DataStore<Preferences>,
+    private val cacheCleaner: LocalCacheCleaner,
     sessionSignals: SessionSignals,
 ) : AuthRepository {
 
@@ -134,6 +136,8 @@ class DefaultAuthRepository @Inject constructor(
     private suspend fun clearLocalSession() {
         tokenStore.clear()
         prefs.edit { it.remove(PROFILE_KEY) }
+        // Cached member data is personal data: it must not outlive the session on a shared device.
+        cacheCleaner.clearUserCaches()
     }
 
     private suspend fun cacheProfile(me: MeResponse) {

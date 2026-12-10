@@ -1,5 +1,7 @@
-// GymFlow — Stage 1 data model: tenancy, identity, authorization, sessions, audit.
-// PostgreSQL is the source of truth. Every gym-owned row carries gymId.
+// GymFlow data model. PostgreSQL is the source of truth. Every gym-owned row carries gymId.
+// Stage 1: tenancy, identity, authorization, sessions, audit.
+// Stage 2: members, per-gym counters, transactional outbox, idempotency records.
+// Row-level security policies and the gymflow_app role live in migration SQL (Prisma does not model them).
 
 generator client {
   provider            = "prisma-client"
@@ -37,6 +39,8 @@ model Gym {
   status          GymStatus @default(ACTIVE)
   timezone        String    @default("UTC") @db.VarChar(64)
   defaultCurrency String    @default("PKR") @db.Char(3)
+  /// ISO 3166-1 alpha-2 region used to normalise local phone numbers (e.g. 0300... -> +92300...).
+  countryCode     String    @default("PK") @db.Char(2)
   settings        Json      @default("{}")
   createdAt       DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt       DateTime  @updatedAt @db.Timestamptz(3)
@@ -47,6 +51,9 @@ model Gym {
   roles     Role[]
   sessions  UserSession[]
   auditLogs AuditLog[]
+  members   Member[]
+  counters  GymCounter[]
+  outbox    OutboxEvent[]
 
   @@index([status])
 }
@@ -66,6 +73,7 @@ model Branch {
 
   gym            Gym             @relation(fields: [gymId], references: [id], onDelete: Restrict)
   gymUserAccess  GymUserBranch[]
+  members        Member[]
 
   @@unique([gymId, code])
   // Composite key so GymUserBranch can enforce "branch belongs to the same gym" at the DB level.
@@ -235,4 +243,118 @@ model AuditLog {
   @@index([gymId, createdAt])
   @@index([actorUserId, createdAt])
   @@index([action, createdAt])
+}
+
+// ---------------------------------------------------------------- Stage 2
+
+enum MemberStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+  UNDISCLOSED
+}
+
+/// A gym member (customer). Never hard-deleted: history (memberships, payments, attendance) references it.
+model Member {
+  id                        String       @id @default(uuid()) @db.Uuid
+  gymId                     String       @db.Uuid
+  branchId                  String       @db.Uuid
+  /// Server-generated, unique within the gym (e.g. M00042).
+  memberCode                String       @db.VarChar(20)
+  firstName                 String       @db.VarChar(80)
+  lastName                  String       @db.VarChar(80)
+  /// E.164 (e.g. +923001234567). Not unique: families may share a number.
+  phone                     String       @db.VarChar(20)
+  /// Lower-cased.
+  email                     String?      @db.VarChar(254)
+  gender                    Gender?
+  dateOfBirth               DateTime?    @db.Date
+  profileImageUrl           String?      @db.VarChar(500)
+  addressLine               String?      @db.VarChar(300)
+  city                      String?      @db.VarChar(100)
+  emergencyContactName      String?      @db.VarChar(120)
+  emergencyContactPhone     String?      @db.VarChar(20)
+  emergencyContactRelation  String?      @db.VarChar(60)
+  notes                     String?      @db.VarChar(2000)
+  status                    MemberStatus @default(ACTIVE)
+  statusReason              String?      @db.VarChar(300)
+  statusChangedAt           DateTime?    @db.Timestamptz(3)
+  createdByUserId           String?      @db.Uuid
+  updatedByUserId           String?      @db.Uuid
+  createdAt                 DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt                 DateTime     @updatedAt @db.Timestamptz(3)
+  deletedAt                 DateTime?    @db.Timestamptz(3)
+
+  gym    Gym    @relation(fields: [gymId], references: [id], onDelete: Restrict)
+  // Composite FK: the member's branch must belong to the member's gym.
+  branch Branch @relation(fields: [branchId, gymId], references: [id, gymId], onDelete: Restrict)
+
+  @@unique([gymId, memberCode])
+  @@unique([id, gymId])
+  @@index([gymId, status])
+  @@index([gymId, branchId])
+  @@index([gymId, phone])
+  @@index([gymId, email])
+  @@index([gymId, createdAt])
+  @@index([firstName(ops: raw("gin_trgm_ops"))], type: Gin, map: "Member_firstName_trgm_idx")
+  @@index([lastName(ops: raw("gin_trgm_ops"))], type: Gin, map: "Member_lastName_trgm_idx")
+  @@index([email(ops: raw("gin_trgm_ops"))], type: Gin, map: "Member_email_trgm_idx")
+  @@index([phone(ops: raw("gin_trgm_ops"))], type: Gin, map: "Member_phone_trgm_idx")
+}
+
+/// Per-gym monotonically increasing counters (member codes, later receipt numbers).
+/// Incremented with INSERT ... ON CONFLICT DO UPDATE ... RETURNING inside the business transaction.
+model GymCounter {
+  gymId     String   @db.Uuid
+  key       String   @db.VarChar(40)
+  value     BigInt
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  gym Gym @relation(fields: [gymId], references: [id], onDelete: Restrict)
+
+  @@id([gymId, key])
+}
+
+/// Transactional outbox: written in the same transaction as the business change.
+/// A relay (Stage 6) publishes unpublished rows to n8n/FCM/WhatsApp. Payloads hold ids, not PII.
+model OutboxEvent {
+  id            String    @id @default(uuid()) @db.Uuid
+  gymId         String    @db.Uuid
+  aggregateType String    @db.VarChar(60)
+  aggregateId   String    @db.Uuid
+  eventType     String    @db.VarChar(100)
+  payload       Json
+  occurredAt    DateTime  @default(now()) @db.Timestamptz(3)
+  publishedAt   DateTime? @db.Timestamptz(3)
+  attempts      Int       @default(0)
+  lastError     String?   @db.VarChar(1000)
+
+  gym Gym @relation(fields: [gymId], references: [id], onDelete: Restrict)
+
+  @@index([publishedAt, occurredAt])
+  @@index([gymId, aggregateType, aggregateId])
+}
+
+/// Stored result of a retryable request (Idempotency-Key header), scoped to a gym and user.
+model IdempotencyRecord {
+  id             String   @id @default(uuid()) @db.Uuid
+  gymId          String   @db.Uuid
+  userId         String   @db.Uuid
+  key            String   @db.VarChar(100)
+  /// "POST /members" etc.
+  operation      String   @db.VarChar(100)
+  /// SHA-256 of the canonical request body: the same key with a different body is rejected.
+  requestHash    String   @db.Char(64)
+  responseStatus Int
+  responseBody   Json
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([gymId, userId, key])
+  @@index([createdAt])
 }

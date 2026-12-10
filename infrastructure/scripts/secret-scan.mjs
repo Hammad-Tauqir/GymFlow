@@ -4,7 +4,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 
-const SECRET_KEYS = /^(POSTGRES_PASSWORD|REDIS_PASSWORD|JWT_ACCESS_SECRET|SEED_OWNER_PASSWORD|N8N_ENCRYPTION_KEY)=(.+)$/;
+const SECRET_KEYS = /^(POSTGRES_PASSWORD|REDIS_PASSWORD|JWT_ACCESS_SECRET|SEED_OWNER_PASSWORD|N8N_ENCRYPTION_KEY|APP_DB_PASSWORD)=(.+)$/;
 
 if (!existsSync('.env')) {
   console.log('No .env found; nothing to compare against.');

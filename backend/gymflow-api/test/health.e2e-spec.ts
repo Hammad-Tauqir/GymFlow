@@ -7,7 +7,7 @@ describe('Health & docs (e2e)', () => {
     ctx = await createTestApp();
   });
   afterAll(async () => {
-    await ctx.app.close();
+    await ctx.close();
   });
 
   it('GET /health/live is public and 200', async () => {

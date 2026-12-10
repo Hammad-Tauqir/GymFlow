@@ -21,7 +21,7 @@ describe('Authentication (e2e)', () => {
     data = await seedTwoTenants(ctx.prisma);
   });
   afterAll(async () => {
-    await ctx.app.close();
+    await ctx.close();
   });
 
   describe('login', () => {

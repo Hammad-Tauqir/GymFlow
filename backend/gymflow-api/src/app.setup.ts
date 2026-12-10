@@ -50,8 +50,10 @@ export function configureApp(app: INestApplication): void {
   if (swaggerEnabled) {
     const doc = new DocumentBuilder()
       .setTitle('GymFlow API')
-      .setDescription('Stage 1: authentication, tenancy and health.')
-      .setVersion('0.1.0')
+      .setDescription(
+        'Stage 1: authentication, tenancy and health. Stage 2: member management.',
+      )
+      .setVersion('0.2.0')
       .addBearerAuth()
       .build();
     SwaggerModule.setup(

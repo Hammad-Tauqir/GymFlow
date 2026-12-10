@@ -42,15 +42,17 @@ services:
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD}
 
-  # One-off job: applies committed Prisma migrations, then exits. The api waits for it.
+  # One-off job: applies committed Prisma migrations as the database owner, gives the restricted
+  # gymflow_app role its login password, then exits. The api waits for it.
   migrate:
     build:
       context: ../backend/gymflow-api
       dockerfile: Dockerfile
       target: build
-    command: ["npx", "prisma", "migrate", "deploy"]
+    command: ["sh", "-c", "npx prisma migrate deploy && node scripts/ensure-app-role.mjs"]
     environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-gymflow}?schema=public
+      MIGRATION_DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-gymflow}?schema=public
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?APP_DB_PASSWORD is required}
     depends_on:
       postgres:
         condition: service_healthy
@@ -65,7 +67,9 @@ services:
       - ../.env
     environment:
       # Inside the compose network the services are reached by name, not via host ports.
-      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-gymflow}?schema=public
+      # The API connects as the restricted gymflow_app role (no superuser, no BYPASSRLS).
+      DATABASE_URL: postgresql://gymflow_app:${APP_DB_PASSWORD}@postgres:5432/${POSTGRES_DB:-gymflow}?schema=public
+      MIGRATION_DATABASE_URL: ""
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       PORT: 3000
       # The image is a production build (no dev dependencies), whatever NODE_ENV the local .env uses.

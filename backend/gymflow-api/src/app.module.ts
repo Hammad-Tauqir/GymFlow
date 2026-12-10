@@ -16,6 +16,7 @@ import { type AppEnv, ROOT_ENV_FILE, validateEnv } from './config/env.js';
 import { DatabaseModule } from './database/database.module.js';
 import { GymsModule } from './gyms/gyms.controller.js';
 import { HealthModule } from './health/health.controller.js';
+import { MembersModule } from './members/members.controller.js';
 import { REDIS, RedisModule } from './redis/redis.module.js';
 import { UsersModule } from './users/users.controller.js';
 
@@ -92,6 +93,7 @@ export const LOG_REDACT_PATHS = [
     GymsModule,
     BranchesModule,
     UsersModule,
+    MembersModule,
   ],
   providers: [
     // Order matters: rate-limit first, then authenticate, then authorize.

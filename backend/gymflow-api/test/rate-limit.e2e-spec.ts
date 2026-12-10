@@ -18,7 +18,7 @@ describe('Rate limiting (e2e)', () => {
   });
   afterAll(async () => {
     process.env.RATE_LIMIT_LOGIN_PER_MINUTE = original;
-    await ctx.app.close();
+    await ctx.close();
   });
 
   it('blocks repeated login attempts with 429 and a Retry-After header (Redis-backed)', async () => {

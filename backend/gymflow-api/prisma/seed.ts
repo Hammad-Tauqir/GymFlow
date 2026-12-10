@@ -40,7 +40,11 @@ async function main(): Promise<void> {
     throw new Error('SEED_OWNER_PASSWORD still has the placeholder value');
 
   const prisma = new PrismaClient({
-    adapter: new PrismaPg({ connectionString: required('DATABASE_URL') }),
+    // Seeding is an administrative task: use the owner connection when available.
+    adapter: new PrismaPg({
+      connectionString:
+        process.env.MIGRATION_DATABASE_URL || required('DATABASE_URL'),
+    }),
   });
 
   try {
