@@ -1,7 +1,8 @@
 # GymFlow
 
 Multi-tenant gym management system: one Android app (role-based) + NestJS API + PostgreSQL.
-Project rules live in [CLAUDE.md](CLAUDE.md); stage history in [docs/PROGRESS.md](docs/PROGRESS.md).
+Project rules (`CLAUDE.md`), the stage brief and the progress log (`docs/PROGRESS.md`) are kept locally and are not
+part of this repository.
 
 ```
 app/                      Android app (Kotlin, Compose, Hilt, Room, WorkManager, Retrofit)
