@@ -313,15 +313,20 @@ describe('Members (e2e)', () => {
     });
 
     it('creates exactly one member when the same key is sent concurrently', async () => {
-      const key = randomUUID();
-      const results = await Promise.all(
-        Array.from({ length: 5 }, () =>
-          create(receptionA, body, { 'Idempotency-Key': key }),
-        ),
-      );
-      expect(results.map((r) => r.status)).toEqual([201, 201, 201, 201, 201]);
-      expect(new Set(results.map((r) => r.body.id)).size).toBe(1);
-      expect(await ctx.admin.member.count()).toBe(1);
+      // Several rounds: the race (lookup before the first commit, duplicate check after it)
+      // only shows up with some interleavings.
+      for (let round = 0; round < 3; round++) {
+        const key = randomUUID();
+        const roundBody = { ...body, phone: phone(20 + round) };
+        const results = await Promise.all(
+          Array.from({ length: 10 }, () =>
+            create(receptionA, roundBody, { 'Idempotency-Key': key }),
+          ),
+        );
+        expect(results.map((r) => r.status)).toEqual(Array(10).fill(201));
+        expect(new Set(results.map((r) => r.body.id)).size).toBe(1);
+      }
+      expect(await ctx.admin.member.count()).toBe(3);
     });
 
     it('rejects reusing a key for a different body', async () => {

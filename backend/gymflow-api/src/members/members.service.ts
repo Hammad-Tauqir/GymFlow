@@ -113,6 +113,10 @@ export class MembersService {
     try {
       return await this.tenantDb.run(auth.gymId, async (tx) => {
         if (key) {
+          // Serialise requests that share a key: a concurrent retry waits here until the first
+          // one commits, then replays its stored result instead of racing it (and, for example,
+          // seeing the first request's member as a "possible duplicate").
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`idem:${auth.gymId}:${auth.userId}:${key}`}, 0))`;
           const previous = await this.findIdempotent(tx, auth, key);
           if (previous) return this.replay(previous, hash);
         }
