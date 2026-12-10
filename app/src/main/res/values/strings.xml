@@ -1,3 +1,59 @@
 <resources>
     <string name="app_name">GymFlow</string>
+
+    <!-- Common -->
+    <string name="common_loading">Loading</string>
+    <string name="common_retry">Try again</string>
+    <string name="common_cancel">Cancel</string>
+    <string name="common_show_password">Show password</string>
+    <string name="common_hide_password">Hide password</string>
+    <string name="common_back">Back</string>
+
+    <!-- Splash -->
+    <string name="splash_restoring">Checking your session…</string>
+
+    <!-- Login -->
+    <string name="login_title">Sign in to GymFlow</string>
+    <string name="login_subtitle">Use the account your gym gave you.</string>
+    <string name="login_email">Email</string>
+    <string name="login_password">Password</string>
+    <string name="login_submit">Sign in</string>
+    <string name="login_error_email_required">Enter your email</string>
+    <string name="login_error_email_invalid">Enter a valid email address</string>
+    <string name="login_error_password_required">Enter your password</string>
+    <string name="login_error_invalid_credentials">Email or password is incorrect.</string>
+    <string name="login_error_rate_limited">Too many attempts. Please wait a minute and try again.</string>
+    <string name="login_error_no_gym">Your account is not linked to an active gym. Contact your gym manager.</string>
+    <string name="login_error_gym_denied">You do not have access to that gym.</string>
+    <string name="login_error_network">Can\'t reach the server. Check your connection and try again.</string>
+    <string name="login_error_unknown">Something went wrong. Please try again.</string>
+    <string name="login_session_expired">Your session ended. Please sign in again.</string>
+    <string name="login_choose_gym_title">Choose a gym</string>
+    <string name="login_choose_gym_body">Your account belongs to more than one gym. Which one do you want to open?</string>
+
+    <!-- Dashboard -->
+    <string name="dashboard_title">Dashboard</string>
+    <string name="dashboard_welcome">Welcome, %1$s</string>
+    <string name="dashboard_role">Role: %1$s</string>
+    <string name="dashboard_branches">Branches you can access</string>
+    <string name="dashboard_all_branches">All branches</string>
+    <string name="dashboard_no_branches">No branches assigned yet</string>
+    <string name="dashboard_no_branches_body">Ask your gym manager to assign you to a branch.</string>
+    <string name="dashboard_offline">Working offline. Showing the last saved information.</string>
+    <string name="dashboard_pending_sync">%1$d change(s) waiting to sync</string>
+    <string name="dashboard_coming_soon">Members, memberships and attendance arrive in the next stages.</string>
+    <string name="dashboard_profile">Profile and settings</string>
+
+    <!-- Profile -->
+    <string name="profile_title">Profile &amp; settings</string>
+    <string name="profile_name">Name</string>
+    <string name="profile_email">Email</string>
+    <string name="profile_gym">Gym</string>
+    <string name="profile_role">Role</string>
+    <string name="profile_timezone">Gym timezone</string>
+    <string name="profile_server">Server</string>
+    <string name="profile_version">App version</string>
+    <string name="profile_logout">Sign out</string>
+    <string name="profile_logout_confirm_title">Sign out?</string>
+    <string name="profile_logout_confirm_body">You will need to sign in again to use GymFlow on this device.</string>
 </resources>

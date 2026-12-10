@@ -1,0 +1,238 @@
+// GymFlow — Stage 1 data model: tenancy, identity, authorization, sessions, audit.
+// PostgreSQL is the source of truth. Every gym-owned row carries gymId.
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+  runtime             = "nodejs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum GymStatus {
+  ACTIVE
+  SUSPENDED
+  ARCHIVED
+}
+
+enum UserStatus {
+  ACTIVE
+  DISABLED
+}
+
+enum GymUserStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+/// A tenant. One gym can own many branches.
+model Gym {
+  id              String    @id @default(uuid()) @db.Uuid
+  name            String    @db.VarChar(160)
+  slug            String    @unique @db.VarChar(80)
+  status          GymStatus @default(ACTIVE)
+  timezone        String    @default("UTC") @db.VarChar(64)
+  defaultCurrency String    @default("PKR") @db.Char(3)
+  settings        Json      @default("{}")
+  createdAt       DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @db.Timestamptz(3)
+  deletedAt       DateTime? @db.Timestamptz(3)
+
+  branches  Branch[]
+  gymUsers  GymUser[]
+  roles     Role[]
+  sessions  UserSession[]
+  auditLogs AuditLog[]
+
+  @@index([status])
+}
+
+model Branch {
+  id        String    @id @default(uuid()) @db.Uuid
+  gymId     String    @db.Uuid
+  name      String    @db.VarChar(160)
+  code      String    @db.VarChar(32)
+  address   String?   @db.VarChar(500)
+  phone     String?   @db.VarChar(32)
+  timezone  String?   @db.VarChar(64)
+  isActive  Boolean   @default(true)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime  @updatedAt @db.Timestamptz(3)
+  deletedAt DateTime? @db.Timestamptz(3)
+
+  gym            Gym             @relation(fields: [gymId], references: [id], onDelete: Restrict)
+  gymUserAccess  GymUserBranch[]
+
+  @@unique([gymId, code])
+  // Composite key so GymUserBranch can enforce "branch belongs to the same gym" at the DB level.
+  @@unique([id, gymId])
+  @@index([gymId])
+}
+
+/// Global identity. Tenant access is granted through GymUser.
+model User {
+  id              String     @id @default(uuid()) @db.Uuid
+  email           String     @unique @db.VarChar(254)
+  passwordHash    String     @db.VarChar(255)
+  fullName        String     @db.VarChar(160)
+  phone           String?    @db.VarChar(32)
+  status          UserStatus @default(ACTIVE)
+  isPlatformAdmin Boolean    @default(false)
+  lastLoginAt     DateTime?  @db.Timestamptz(3)
+  createdAt       DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime   @updatedAt @db.Timestamptz(3)
+  deletedAt       DateTime?  @db.Timestamptz(3)
+
+  gymUsers  GymUser[]
+  sessions  UserSession[]
+  auditLogs AuditLog[]
+}
+
+/// Tenant membership: a user's role inside one gym.
+model GymUser {
+  id          String        @id @default(uuid()) @db.Uuid
+  gymId       String        @db.Uuid
+  userId      String        @db.Uuid
+  roleId      String        @db.Uuid
+  status      GymUserStatus @default(ACTIVE)
+  /// true = access to every branch of the gym (owner/manager). false = only GymUserBranch rows.
+  allBranches Boolean       @default(false)
+  createdAt   DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime      @updatedAt @db.Timestamptz(3)
+  deletedAt   DateTime?     @db.Timestamptz(3)
+
+  gym      Gym             @relation(fields: [gymId], references: [id], onDelete: Restrict)
+  user     User            @relation(fields: [userId], references: [id], onDelete: Restrict)
+  // Composite FK guarantees the role belongs to the same gym.
+  role     Role            @relation(fields: [roleId, gymId], references: [id, gymId], onDelete: Restrict)
+  branches GymUserBranch[]
+  sessions UserSession[]
+
+  @@unique([gymId, userId])
+  @@unique([id, gymId])
+  @@index([userId])
+}
+
+model GymUserBranch {
+  gymUserId String   @db.Uuid
+  branchId  String   @db.Uuid
+  gymId     String   @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  gymUser GymUser @relation(fields: [gymUserId, gymId], references: [id, gymId], onDelete: Cascade)
+  branch  Branch  @relation(fields: [branchId, gymId], references: [id, gymId], onDelete: Cascade)
+
+  @@id([gymUserId, branchId])
+  @@index([branchId])
+}
+
+/// Roles are per gym (seeded from templates) so each gym can later customise them.
+model Role {
+  id          String   @id @default(uuid()) @db.Uuid
+  gymId       String   @db.Uuid
+  key         String   @db.VarChar(64)
+  name        String   @db.VarChar(120)
+  description String?  @db.VarChar(500)
+  isSystem    Boolean  @default(false)
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+
+  gym         Gym              @relation(fields: [gymId], references: [id], onDelete: Restrict)
+  permissions RolePermission[]
+  gymUsers    GymUser[]
+
+  @@unique([gymId, key])
+  @@unique([id, gymId])
+}
+
+/// Global catalogue of permission keys, e.g. "branches.read".
+model Permission {
+  id          String   @id @default(uuid()) @db.Uuid
+  key         String   @unique @db.VarChar(100)
+  description String   @db.VarChar(300)
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  roles RolePermission[]
+}
+
+model RolePermission {
+  roleId       String   @db.Uuid
+  permissionId String   @db.Uuid
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Restrict)
+
+  @@id([roleId, permissionId])
+  @@index([permissionId])
+}
+
+/// A login on one device, bound to exactly one gym. The server derives tenant context from this row.
+model UserSession {
+  id            String    @id @default(uuid()) @db.Uuid
+  userId        String    @db.Uuid
+  gymId         String    @db.Uuid
+  gymUserId     String    @db.Uuid
+  deviceId      String?   @db.VarChar(128)
+  deviceName    String?   @db.VarChar(160)
+  userAgent     String?   @db.VarChar(500)
+  ipAddress     String?   @db.VarChar(64)
+  createdAt     DateTime  @default(now()) @db.Timestamptz(3)
+  lastUsedAt    DateTime  @default(now()) @db.Timestamptz(3)
+  /// Absolute lifetime; refresh rotation can never extend a session past this.
+  expiresAt     DateTime  @db.Timestamptz(3)
+  revokedAt     DateTime? @db.Timestamptz(3)
+  revokedReason String?   @db.VarChar(64)
+
+  user          User           @relation(fields: [userId], references: [id], onDelete: Restrict)
+  gym           Gym            @relation(fields: [gymId], references: [id], onDelete: Restrict)
+  // Composite FK: the session's gym membership must belong to the session's gym.
+  gymUser       GymUser        @relation(fields: [gymUserId, gymId], references: [id, gymId], onDelete: Restrict)
+  refreshTokens RefreshToken[]
+
+  @@index([userId])
+  @@index([gymId])
+  @@index([gymUserId])
+}
+
+/// Only a SHA-256 hash of the opaque refresh token is stored. Each token is single-use.
+model RefreshToken {
+  id           String    @id @default(uuid()) @db.Uuid
+  sessionId    String    @db.Uuid
+  tokenHash    String    @unique @db.Char(64)
+  createdAt    DateTime  @default(now()) @db.Timestamptz(3)
+  expiresAt    DateTime  @db.Timestamptz(3)
+  usedAt       DateTime? @db.Timestamptz(3)
+  replacedById String?   @db.Uuid
+  revokedAt    DateTime? @db.Timestamptz(3)
+
+  session UserSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId])
+}
+
+/// Append-only security/business audit trail.
+model AuditLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  gymId       String?  @db.Uuid
+  actorUserId String?  @db.Uuid
+  action      String   @db.VarChar(100)
+  entityType  String?  @db.VarChar(60)
+  entityId    String?  @db.VarChar(64)
+  metadata    Json?
+  ipAddress   String?  @db.VarChar(64)
+  userAgent   String?  @db.VarChar(500)
+  requestId   String?  @db.VarChar(64)
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  gym   Gym?  @relation(fields: [gymId], references: [id], onDelete: Restrict)
+  actor User? @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+
+  @@index([gymId, createdAt])
+  @@index([actorUserId, createdAt])
+  @@index([action, createdAt])
+}
